@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Listen & Scramble: Offline Mode</title>
+    <!-- Tải Tailwind CSS CDN và Font Inter -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Thiết lập font Inter mặc định và màu nền */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Light gray background */
+        }
+        /* Styling cho các token kéo thả */
+        .draggable-token {
+            cursor: grab;
+            transition: transform 0.1s ease-in-out, opacity 0.1s ease-in-out, box-shadow 0.2s;
+            user-select: none;
+            padding: 8px 12px;
+            min-width: 60px;
+            height: auto;
+            text-align: center;
+        }
+        .draggable-token:active {
+            cursor: grabbing;
+        }
+        /* Styling cho khu vực thả */
+        .drop-zone {
+            min-width: 60px;
+            min-height: 44px; /* Cao hơn một chút */
+            background-color: #e5e7eb; /* Màu nền xám nhạt */
+            border-radius: 8px;
+        }
+        .drop-zone:empty {
+            border: 2px dashed #9ca3af; /* Viền nét đứt khi trống */
+        }
+        .drag-over {
+            border: 2px dashed #4F46E5 !important;
+            background-color: #DBEAFE !important; /* Blue light background */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-6 md:p-10 border-t-8 border-indigo-500">
+        
+        <!-- HEADER VÀ TIMER/PROGRESS -->
+        <header class="mb-6">
+            <h1 class="text-2xl md:text-3xl font-extrabold text-gray-800 text-center mb-1">
+                Listen & Scramble: Offline Mode
+            </h1>
+            <p class="text-md text-indigo-500 font-medium text-center mb-4">
+                (Chế độ Offline) Nghe và Sắp xếp Câu: Đặt món và Chỉ dẫn (Unit 3)
+            </p>
+
+            <!-- METRICS BAR -->
+            <div class="flex justify-between items-center bg-gray-100 p-3 rounded-lg shadow-inner">
+                <div class="text-center">
+                    <span class="text-xs font-semibold uppercase text-gray-500">Thời gian / Time</span>
+                    <div class="text-xl font-bold text-indigo-600">⏱️ <span id="timer">00:00</span></div>
+                </div>
+                <div class="text-center">
+                    <span class="text-xs font-semibold uppercase text-gray-500">Tiến độ / Progress</span>
+                    <div class="text-xl font-bold text-yellow-600"><span id="word-counter">Câu 1/5</span></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- KHU VỰC CÂU HỎI VÀ NÚT NGHE -->
+        <div class="mb-8 p-5 bg-indigo-50 rounded-xl shadow-lg border-b-4 border-indigo-300">
+            <div class="flex items-center justify-center mb-3 space-x-3">
+                 <p class="text-4xl" id="sentence-icon">🥒</p>
+                 <p class="text-lg font-bold text-gray-700">Nghe và Sắp xếp / Listen and Scramble</p>
+            </div>
+            
+            <!-- NÚT NGHE (TTS) NỔI BẬT -->
+            <div class="flex justify-center">
+                <button id="listen-btn"
+                        class="flex items-center px-6 py-2 bg-pink-600 text-white font-semibold rounded-full shadow-xl hover:bg-pink-700 transition duration-300 transform hover:scale-105 disabled:opacity-50">
+                    <span id="listen-text">🔊 Nghe Câu / Listen to the Sentence</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- VÙNG THẢ (DROP ZONES) - KẾT QUẢ CÂU -->
+        <div class="mb-6 p-4 bg-white rounded-lg border-2 border-indigo-400 shadow-inner">
+            <h2 class="text-sm font-semibold uppercase text-gray-600 mb-3 text-center">Sắp xếp Câu (Thả vào đây) / Order the Sentence (Drop Here)</h2>
+            <div id="drop-zones-container" class="flex flex-wrap justify-center gap-2 md:gap-3 lg:gap-3 p-2 rounded-lg min-h-20">
+                <!-- Drop zones sẽ được tạo bằng JS -->
+            </div>
+        </div>
+        
+        <!-- PHẢN HỒI (FEEDBACK) -->
+        <div id="feedback" class="text-center h-10 mb-6 font-bold text-xl md:text-2xl">
+            <!-- Phản hồi sẽ hiển thị ở đây -->
+        </div>
+
+
+        <!-- KHO TỪ (WORD BANK) - CHỈNH SỬA LẠI THÀNH DẠNG "CHIPS" -->
+        <div class="mb-8 p-4 bg-yellow-50 rounded-xl shadow-lg border-2 border-yellow-300">
+            <h2 class="text-sm font-semibold uppercase text-gray-600 mb-3 text-center">Kho Từ / Word Bank</h2>
+            <div id="word-bank" class="flex flex-wrap justify-center gap-2 md:gap-3 lg:gap-3">
+                <!-- Từ sẽ được tạo bằng JS -->
+            </div>
+        </div>
+
+        <!-- NÚT HÀNH ĐỘNG -->
+        <div id="control-buttons" class="flex justify-center space-x-3 md:space-x-6">
+            <button id="try-again-btn"
+                    class="flex items-center px-4 py-2 bg-red-500 text-white font-semibold rounded-full shadow-lg hover:bg-red-600 transition duration-300 transform hover:scale-105 disabled:opacity-50 text-sm md:text-base">
+                🔁 Thử Lại / Try Again
+            </button>
+            <button id="check-sentence-btn"
+                    class="flex items-center px-6 py-2 bg-green-500 text-white font-semibold rounded-full shadow-lg hover:bg-green-600 transition duration-300 transform hover:scale-105 disabled:opacity-50 text-sm md:text-base">
+                ✅ Kiểm tra / Check
+            </button>
+        </div>
+
+        <!-- POPUP KẾT THÚC GAME -->
+        <div id="end-game-modal" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center z-50">
+            <div class="bg-white p-8 rounded-xl shadow-2xl text-center max-w-sm w-full transform transition-all duration-500 scale-95">
+                <h2 class="text-4xl font-extrabold text-green-600 mb-4">🏆 Hoàn thành Trò chơi! 🏆</h2>
+                <p class="text-xl text-gray-700 mb-6">Bạn đã hoàn thành tất cả các câu!</p>
+                <p class="text-3xl font-bold text-indigo-700 mb-8">Tổng thời gian: <span id="final-time"></span></p>
+                <button onclick="location.reload()" class="w-full py-3 bg-yellow-500 text-white font-bold rounded-xl shadow-lg hover:bg-yellow-600 transition duration-300">
+                    Bắt đầu lại / Start Over
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dữ liệu câu gốc
+        const VOCABULARY_LIST = [
+            { id: 1, sentence: "Could I have a cucumber and some rice, please?", icon: "🥒" }, 
+            { id: 2, sentence: "I like eating Vietnamese spring rolls.", icon: "🍤" },
+            { id: 3, sentence: "We need some minced meat and an onion.", icon: "🧅" },
+            { id: 4, sentence: "First, grate the carrot and the onion.", icon: "🥕" },
+            { id: 5, sentence: "Describe what you like eating for lunch or dinner.", icon: "💬" }
+        ];
+
+        // --- GAME STATE ---
+        let currentSentenceIndex = 0;
+        let gameStarted = false;
+        let timerInterval = null;
+        let seconds = 0;
+        let currentSentenceObject = null;
+        // KHÔNG CÓ API KEY VÀ API CALL NÀO ĐƯỢC SỬ DỤNG.
+
+        // --- DOM ELEMENTS ---
+        const dropZonesContainer = document.getElementById('drop-zones-container');
+        const wordBank = document.getElementById('word-bank');
+        const timerDisplay = document.getElementById('timer');
+        const feedbackDisplay = document.getElementById('feedback');
+        const checkSentenceBtn = document.getElementById('check-sentence-btn');
+        const tryAgainBtn = document.getElementById('try-again-btn');
+        const sentenceIcon = document.getElementById('sentence-icon');
+        const wordCounter = document.getElementById('word-counter');
+        const endGameModal = document.getElementById('end-game-modal');
+        const finalTimeDisplay = document.getElementById('final-time');
+        const listenBtn = document.getElementById('listen-btn');
+        const listenText = document.getElementById('listen-text');
+
+        // --- UTILITIES ---
+
+        /** Tokenize the sentence into words and final punctuation */
+        function tokenizeSentence(sentence) {
+            // 1. Separate final punctuation (. ? !)
+            const finalPunctuationMatch = sentence.match(/[.?!]$/);
+            let finalPunctuation = '';
+            let processedSentence = sentence;
+
+            if (finalPunctuationMatch) {
+                finalPunctuation = finalPunctuationMatch[0];
+                // Remove final punctuation and trim any resulting space
+                processedSentence = sentence.substring(0, sentence.length - finalPunctuation.length).trim();
+            }
+
+            // 2. Split into words (internal punctuation remains attached for simplicity)
+            let tokens = processedSentence.split(/\s+/).filter(token => token.length > 0);
+
+            // 3. Add final punctuation back as a separate token
+            if (finalPunctuation) {
+                tokens.push(finalPunctuation);
+            }
+
+            return tokens;
+        }
+
+        /** Xáo trộn mảng (Fisher-Yates) */
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        /** Định dạng giây thành MM:SS */
+        function formatTime(totalSeconds) {
+            const min = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+            const sec = String(totalSeconds % 60).padStart(2, '0');
+            return `${min}:${sec}`;
+        }
+
+        // --- OFFLINE TTS LOGIC (Web Speech API) ---
+
+        /** Generates audio from text using the browser's native Web Speech API (offline) */
+        function speakSentence(text) {
+            if ('speechSynthesis' in window) {
+                const synth = window.speechSynthesis;
+                
+                // Stop any existing speech before starting a new one
+                synth.cancel(); 
+                
+                const utterance = new SpeechSynthesisUtterance(text);
+                
+                // Set language to English for correct pronunciation
+                utterance.lang = 'en-US'; 
+                // *** ĐIỀU CHỈNH TỐC ĐỘ: Giảm 10% (Rate = 0.9) ***
+                utterance.rate = 0.9; 
+                
+                listenBtn.disabled = true;
+                listenText.textContent = '...Đang nói / Speaking...';
+
+                utterance.onend = () => {
+                    listenBtn.disabled = false;
+                    listenText.textContent = '🔊 Nghe Câu / Listen to the Sentence';
+                };
+                utterance.onerror = (event) => {
+                    console.error("SpeechSynthesisUtterance Error:", event);
+                    listenBtn.disabled = false;
+                    listenText.textContent = '🔊 Nghe Câu / Listen to the Sentence';
+                    feedbackDisplay.textContent = 'Lỗi giọng đọc. / Voice error.';
+                    feedbackDisplay.className = 'text-center h-10 mb-6 font-bold text-red-600 text-2xl';
+                };
+
+                synth.speak(utterance);
+            } else {
+                console.error("Browser does not support Web Speech API for offline TTS.");
+                feedbackDisplay.textContent = 'Trình duyệt không hỗ trợ giọng đọc offline! / Browser does not support offline voice!';
+                feedbackDisplay.className = 'text-center h-10 mb-6 font-bold text-red-600 text-2xl';
+                listenBtn.disabled = false;
+            }
+        }
+
+        // --- TIMER LOGIC ---
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                seconds++;
+                timerDisplay.textContent = formatTime(seconds);
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+        }
+
+        // --- DRAG & DROP HANDLERS ---
+
+        let draggedElement = null;
+        let originalParentId = null;
+
+        document.addEventListener('dragstart', (e) => {
+            if (e.target.classList.contains('draggable-token')) {
+                draggedElement = e.target;
+                originalParentId = draggedElement.parentElement.id;
+                e.dataTransfer.setData('text/plain', e.target.getAttribute('data-token'));
+                e.dataTransfer.effectAllowed = 'move';
+                
+                setTimeout(() => {
+                    e.target.classList.add('opacity-50', 'transform', 'scale-90');
+                }, 0);
+            }
+        });
+
+        document.addEventListener('dragend', (e) => {
+            if (draggedElement) {
+                draggedElement.classList.remove('opacity-50', 'transform', 'scale-90');
+                draggedElement = null;
+                originalParentId = null;
+            }
+        });
+
+        document.addEventListener('dragover', (e) => {
+            e.preventDefault(); 
+            const target = e.target.closest('.drop-zone, #word-bank');
+            document.querySelectorAll('.drop-zone, #word-bank').forEach(el => el.classList.remove('drag-over'));
+
+            if (target) {
+                if (target.id === 'word-bank') {
+                    target.classList.add('drag-over');
+                } else if (target.classList.contains('drop-zone') && !target.hasChildNodes()) {
+                    target.classList.add('drag-over');
+                }
+            }
+        });
+
+        document.addEventListener('dragleave', (e) => {
+            const target = e.target.closest('.drop-zone, #word-bank');
+            if (target) {
+                target.classList.remove('drag-over');
+            }
+        });
+
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const target = e.target.closest('.drop-zone, #word-bank');
+            document.querySelectorAll('.drop-zone, #word-bank').forEach(el => el.classList.remove('drag-over'));
+
+            if (!draggedElement) return;
+
+            if (target) {
+                const isTargetDropZone = target.classList.contains('drop-zone');
+
+                // 1. Drop into an empty Drop Zone
+                if (isTargetDropZone && !target.hasChildNodes()) {
+                    target.appendChild(draggedElement);
+                    draggedElement.style.display = 'flex';
+                    feedbackDisplay.textContent = ''; 
+                }
+                // 2. Drop into Word Bank
+                else if (target.id === 'word-bank') {
+                    // Only allow dragging back if it came from a Drop Zone
+                    if (originalParentId.startsWith('zone-')) {
+                        target.appendChild(draggedElement);
+                        draggedElement.style.display = 'flex'; 
+                        feedbackDisplay.textContent = ''; 
+                    }
+                }
+            }
+        });
+
+        // --- GAME FLOW LOGIC ---
+
+        /** Tải câu hiện tại: tạo bank và drop zones */
+        function loadSentence() {
+            if (currentSentenceIndex >= VOCABULARY_LIST.length) {
+                endGame();
+                return;
+            }
+
+            currentSentenceObject = VOCABULARY_LIST[currentSentenceIndex];
+            const sentence = currentSentenceObject.sentence;
+            const icon = currentSentenceObject.icon;
+            const tokens = tokenizeSentence(sentence);
+
+            // Cập nhật UI
+            sentenceIcon.textContent = icon;
+            wordCounter.textContent = `Câu ${currentSentenceIndex + 1}/${VOCABULARY_LIST.length}`;
+            feedbackDisplay.textContent = '';
+            checkSentenceBtn.disabled = false;
+            tryAgainBtn.disabled = false;
+            listenBtn.disabled = false;
+            listenText.textContent = '🔊 Nghe Câu / Listen to the Sentence';
+
+
+            // 1. Chuẩn bị tokens (xáo trộn)
+            const shuffledTokens = shuffleArray([...tokens]); 
+
+            // 2. Tạo Drop Zones
+            dropZonesContainer.innerHTML = '';
+            tokens.forEach((token, index) => {
+                const zone = document.createElement('div');
+                zone.className = 'drop-zone flex items-center justify-center transition duration-200';
+                zone.id = `zone-${index}`;
+                dropZonesContainer.appendChild(zone);
+            });
+
+            // 3. Tạo Word Bank
+            wordBank.innerHTML = '';
+            shuffledTokens.forEach((token, index) => {
+                const tokenTile = document.createElement('div');
+                // Styling cho token chip gọn gàng hơn
+                tokenTile.className = 'draggable-token bg-indigo-500 text-white font-semibold rounded-full shadow-md flex items-center justify-center text-sm md:text-base hover:bg-indigo-600 transition';
+                tokenTile.textContent = token;
+                tokenTile.draggable = true;
+                tokenTile.setAttribute('data-token', token);
+                wordBank.appendChild(tokenTile);
+            });
+        }
+
+        /** Kiểm tra câu hiện tại */
+        function checkSentence() {
+            const correctTokens = tokenizeSentence(currentSentenceObject.sentence);
+            let filledCount = 0;
+            let userTokens = [];
+            
+            // Lặp qua tất cả các phần tử drop zone theo thứ tự
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                const tokenEl = zone.querySelector('.draggable-token');
+                if (tokenEl) {
+                    filledCount++;
+                    userTokens.push(tokenEl.getAttribute('data-token'));
+                } else {
+                    userTokens.push(null); // Giữ vị trí nếu thiếu
+                }
+            });
+
+            // 1. Kiểm tra số lượng đã điền
+            if (filledCount !== correctTokens.length) {
+                feedbackDisplay.textContent = '⚠️ Hãy điền đầy đủ tất cả các ô từ! / Please fill all word slots! ⚠️';
+                feedbackDisplay.className = 'text-center h-10 mb-6 font-bold text-yellow-600 text-2xl';
+                return;
+            }
+            
+            // 2. Kiểm tra tính đúng đắn của câu (STRICT CHECK)
+            let isCorrect = true;
+            for (let i = 0; i < correctTokens.length; i++) {
+                if (userTokens[i] !== correctTokens[i]) {
+                    isCorrect = false;
+                    break;
+                }
+            }
+
+            if (isCorrect) {
+                feedbackDisplay.textContent = '🎉 Chính xác! Tuyệt vời! / Correct! Great job! 🎉';
+                feedbackDisplay.className = 'text-center h-10 mb-6 font-bold text-green-600 text-2xl';
+
+                checkSentenceBtn.disabled = true;
+                tryAgainBtn.disabled = true;
+                listenBtn.disabled = true;
+
+                setTimeout(() => {
+                    currentSentenceIndex++;
+                    loadSentence();
+                }, 1500);
+
+            } else {
+                feedbackDisplay.textContent = '❌ Sai rồi. Thử sắp xếp lại từ nhé! / Incorrect. Try arranging the words again! ❌';
+                feedbackDisplay.className = 'text-center h-10 mb-6 font-bold text-red-600 text-2xl';
+            }
+        }
+
+        /** Đặt lại các ô thả và xáo trộn lại bank (không reset timer) */
+        function tryAgain() {
+            // 1. Lấy tất cả các từ đang nằm trong Drop Zones
+            const tokensToReturn = [];
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                const tokenEl = zone.querySelector('.draggable-token');
+                if (tokenEl) {
+                    tokensToReturn.push(tokenEl);
+                }
+                zone.innerHTML = ''; // Xóa nội dung zone
+            });
+
+            // 2. Chuyển các từ về lại bank
+            tokensToReturn.forEach(tokenEl => {
+                tokenEl.style.display = 'flex'; 
+                wordBank.appendChild(tokenEl); 
+            });
+
+            // 3. Xáo trộn thứ tự các từ trong bank
+            const bankChildren = Array.from(wordBank.children);
+            const shuffledChildren = shuffleArray(bankChildren);
+            
+            wordBank.innerHTML = '';
+            shuffledChildren.forEach(child => {
+                wordBank.appendChild(child);
+            });
+            
+            // 4. Reset feedback
+            feedbackDisplay.textContent = '';
+        }
+
+
+        /** Kết thúc trò chơi */
+        function endGame() {
+            stopTimer();
+            finalTimeDisplay.textContent = formatTime(seconds);
+            endGameModal.style.display = 'flex';
+        }
+
+        /** Khởi tạo trò chơi */
+        function startGame() {
+            if (gameStarted) return;
+            gameStarted = true;
+            
+            // Randomize sentence order (Optional, but good practice)
+            shuffleArray(VOCABULARY_LIST); 
+
+            loadSentence();
+            startTimer();
+        }
+
+        // --- EVENT LISTENERS ---
+        checkSentenceBtn.addEventListener('click', checkSentence);
+        tryAgainBtn.addEventListener('click', tryAgain);
+        
+        listenBtn.addEventListener('click', () => {
+            if (currentSentenceObject && !listenBtn.disabled) {
+                speakSentence(currentSentenceObject.sentence);
+            }
+        });
+
+        // Khởi động trò chơi khi trang web được tải
+        window.onload = startGame;
+
+    </script>
+</body>
+</html>
